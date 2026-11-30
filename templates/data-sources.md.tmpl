@@ -25,6 +25,9 @@ or [`environment_variables`](../ephemeral-resources/variables.md) ephemeral reso
 output, and stores them in plan and state files. To hide a value in plan output,
 wrap it with `sensitive()`.
 
+-> **Note:** Since v2.0.0, `id` is read-only, and Terraform rejects an `id` argument
+in the configuration. See the [v2.0.0 upgrade guide](../guides/version-2-upgrade.md).
+
 ## Example Usage
 
 {{tffile "examples/data-sources/environment_variables/data-source.tf"}}

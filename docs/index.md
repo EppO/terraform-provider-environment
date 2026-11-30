@@ -32,6 +32,9 @@ examples.
 | `environment_variables` and `environment_sensitive_variables` ephemeral resources | 1.10 or later |
 | Write-only arguments, to pass ephemeral values to managed resources | 1.11 or later |
 
+Upgrading from v1? See the [v2.0.0 upgrade guide](./guides/version-2-upgrade.md)
+for the breaking changes.
+
 ## Example Usage
 
 Configure a provider with `environment_variables`:
