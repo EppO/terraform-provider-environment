@@ -1,26 +1,32 @@
-# Deprecated: Terraform stores data source results, including secrets, in plan
-# and state files. Use the environment_variables ephemeral resource instead.
-provider "environment" {}
-
-data "environment_variables" "all" {}
-
-data "environment_variables" "regexp" {
-  filter = "^LC_"
+# Reads the commit SHA exported by the CI/CD job running Terraform.
+data "environment_variables" "ci" {
+  filter = "^GITHUB_SHA$"
 }
 
-data "environment_variables" "encoded" {
-  filter    = "TOKEN"
-  sensitive = true
+# Terraform stores resource arguments and outputs, so it rejects ephemeral values
+# there: use the data source instead.
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "example-artifacts"
+
+  tags = {
+    Commit = data.environment_variables.ci.items["GITHUB_SHA"]
+  }
 }
 
-resource "null_resource" "all" {
-  triggers = data.environment_variables.all.items
+output "commit" {
+  value = data.environment_variables.ci.items["GITHUB_SHA"]
 }
 
-resource "null_resource" "regexp" {
-  triggers = data.environment_variables.regexp.items
+# Creates a parameter for each FEATURE_* environment variable. count and for_each
+# reject ephemeral values.
+data "environment_variables" "features" {
+  filter = "^FEATURE_"
 }
 
-resource "null_resource" "encoded" {
-  triggers = data.environment_variables.encoded.items
+resource "aws_ssm_parameter" "feature" {
+  for_each = data.environment_variables.features.items
+
+  name  = "/app/features/${lower(trimprefix(each.key, "FEATURE_"))}"
+  type  = "String"
+  value = each.value
 }

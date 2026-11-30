@@ -2,33 +2,39 @@
 layout: ""
 page_title: "Provider: Environment"
 description: |-
-  The Environment provider reads the environment variables of the Terraform process through ephemeral resources, which Terraform never stores in plan or state files.
+  The Environment provider reads the environment variables of the Terraform process with a data source, or with ephemeral resources, which Terraform never stores in plan or state files.
 ---
 
 # Environment Provider
 
 The Environment provider reads the environment variables of the Terraform process,
-such as the variables of the CI/CD job running Terraform.
+such as the variables of the CI/CD job running Terraform:
 
-Use the [`environment_variables`](./ephemeral-resources/variables.md) and
-[`environment_sensitive_variables`](./ephemeral-resources/sensitive_variables.md)
-ephemeral resources to read them. Terraform reads ephemeral resources again in every
-plan and apply, and never stores their values in plan or state files.
+- The [`environment_variables`](./data-sources/variables.md) data source reads them
+  during plan. Terraform stores the result in plan and state files, so you can use
+  it anywhere in your configuration.
+- The [`environment_variables`](./ephemeral-resources/variables.md) and
+  [`environment_sensitive_variables`](./ephemeral-resources/sensitive_variables.md)
+  ephemeral resources read them in every plan and apply. Terraform never stores
+  them in plan or state files, but only accepts them in some contexts, such as
+  provider blocks and write-only arguments.
 
-~> **Deprecated:** The `environment_variables` data source is deprecated and will be
-removed in **v3.0**, because Terraform stores data source results in plan and state
-files. See the [data source documentation](./data-sources/variables.md#migration)
-for a migration guide.
+Use the ephemeral resources for secrets and provider configuration, and the data
+source for values that Terraform must store, such as resource arguments, outputs,
+and `for_each`. The [use cases guide](./guides/use-cases.md) compares them, with
+examples.
 
 ## Requirements
 
 | Feature | Terraform version |
 | --- | --- |
-| Provider and `environment_variables` data source (deprecated) | 1.0 or later |
+| Provider and `environment_variables` data source | 1.0 or later |
 | `environment_variables` and `environment_sensitive_variables` ephemeral resources | 1.10 or later |
 | Write-only arguments, to pass ephemeral values to managed resources | 1.11 or later |
 
 ## Example Usage
+
+Configure a provider with `environment_variables`:
 
 ```terraform
 terraform {
@@ -51,7 +57,7 @@ provider "aws" {
 }
 ```
 
-Read secrets with `environment_sensitive_variables`:
+Set a secret with `environment_sensitive_variables` and a write-only argument:
 
 ```terraform
 terraform {
@@ -77,6 +83,43 @@ resource "aws_db_instance" "example" {
   # Terraform can't detect changes to write-only arguments: increment the
   # version to update the password.
   password_wo_version = 1
+}
+```
+
+Use the `environment_variables` data source for values that Terraform must store:
+
+```terraform
+# Reads the commit SHA exported by the CI/CD job running Terraform.
+data "environment_variables" "ci" {
+  filter = "^GITHUB_SHA$"
+}
+
+# Terraform stores resource arguments and outputs, so it rejects ephemeral values
+# there: use the data source instead.
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "example-artifacts"
+
+  tags = {
+    Commit = data.environment_variables.ci.items["GITHUB_SHA"]
+  }
+}
+
+output "commit" {
+  value = data.environment_variables.ci.items["GITHUB_SHA"]
+}
+
+# Creates a parameter for each FEATURE_* environment variable. count and for_each
+# reject ephemeral values.
+data "environment_variables" "features" {
+  filter = "^FEATURE_"
+}
+
+resource "aws_ssm_parameter" "feature" {
+  for_each = data.environment_variables.features.items
+
+  name  = "/app/features/${lower(trimprefix(each.key, "FEATURE_"))}"
+  type  = "String"
+  value = each.value
 }
 ```
 

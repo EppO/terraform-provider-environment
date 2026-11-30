@@ -11,20 +11,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-const variablesDataSourceDeprecation = "The environment_variables data source is deprecated and will be removed in v3.0. " +
-	"Terraform stores data source results in plan and state files. " +
-	"Use the environment_variables or environment_sensitive_variables ephemeral resource (Terraform 1.10+) " +
-	"to read variables without persisting them, or a TF_VAR_<name> input variable where ephemeral values are not allowed. " +
-	"Migration guide: https://registry.terraform.io/providers/EppO/environment/latest/docs/data-sources/variables#migration"
-
 // Ensure variablesDataSource satisfies the framework interfaces.
 var (
 	_ datasource.DataSource                   = (*variablesDataSource)(nil)
 	_ datasource.DataSourceWithValidateConfig = (*variablesDataSource)(nil)
 )
 
-// variablesDataSource implements the deprecated environment_variables data
-// source with the same schema and behavior as the SDKv2 implementation.
+// variablesDataSource implements the environment_variables data source with the
+// same schema and behavior as the SDKv2 implementation.
 type variablesDataSource struct {
 	environ    func() []string
 	generateID func() (string, error)
@@ -52,9 +46,10 @@ func (d *variablesDataSource) Metadata(_ context.Context, req datasource.Metadat
 func (d *variablesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads environment variables from the environment of the Terraform process during plan. " +
-			"Terraform stores the result in the plan and state. " +
-			"Deprecated: use the `environment_variables` or `environment_sensitive_variables` ephemeral resource instead.",
-		DeprecationMessage: variablesDataSourceDeprecation,
+			"Terraform stores the result in the plan and state, so it can be used anywhere, " +
+			"such as in resource arguments, outputs, and `for_each`. " +
+			"To read secrets or provider credentials without storing them, " +
+			"use the `environment_sensitive_variables` or `environment_variables` ephemeral resource instead.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Random UUID, generated on every read.",

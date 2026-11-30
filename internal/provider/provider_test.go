@@ -123,19 +123,18 @@ func TestProviderValidateConfig(t *testing.T) {
 		filter   tftypes.Value
 		want     []string
 	}{
-		"data source warns about its deprecation": {
+		"data source accepts a valid filter": {
 			schema:   schemas.DataSourceSchemas["environment_variables"],
 			validate: validateDataSource,
 			typeName: "environment_variables",
 			filter:   tftypes.NewValue(tftypes.String, "^HOME$"),
-			want:     []string{"WARNING: Deprecated"},
 		},
 		"data source rejects an invalid filter": {
 			schema:   schemas.DataSourceSchemas["environment_variables"],
 			validate: validateDataSource,
 			typeName: "environment_variables",
 			filter:   tftypes.NewValue(tftypes.String, "["),
-			want:     []string{"ERROR: Invalid Regular Expression", "WARNING: Deprecated"},
+			want:     []string{"ERROR: Invalid Regular Expression"},
 		},
 		"ephemeral resource accepts a valid filter": {
 			schema:   schemas.EphemeralResourceSchemas["environment_variables"],

@@ -1,25 +1,33 @@
 # Terraform Provider Environment [![release](https://github.com/EppO/terraform-provider-environment/actions/workflows/release.yml/badge.svg)](https://github.com/EppO/terraform-provider-environment/actions/workflows/release.yml)
 
 Terraform provider that reads the environment variables of the Terraform process,
-such as the variables of the CI/CD job running Terraform.
+such as the variables of the CI/CD job running Terraform:
 
-It provides two ephemeral resources (Terraform 1.10 or later). Terraform reads them
-again in every plan and apply, and never stores their values in plan or state files:
+- The `environment_variables` data source reads them during plan. Terraform stores
+  the result in plan and state files, so you can use it anywhere in your configuration.
+- The `environment_variables` and `environment_sensitive_variables` ephemeral resources
+  (Terraform 1.10 or later) read them in every plan and apply. Terraform never stores
+  them in plan or state files, but only accepts them in some contexts, such as provider
+  blocks and write-only arguments. Use `environment_sensitive_variables` for secrets.
 
-- `environment_variables` reads environment variables, optionally filtered by a
-  regular expression.
-- `environment_sensitive_variables` reads secrets: the provider schema marks its
-  values as sensitive.
+## Which one to use
 
-The `environment_variables` data source is deprecated and will be removed in v3.0,
-because Terraform stores its results in plan and state files. See the
-[migration guide](docs/data-sources/variables.md#migration).
+| Use case | Use |
+| --- | --- |
+| Configure a provider | Ephemeral resources |
+| Set a secret with a write-only argument (Terraform 1.11 or later) | `environment_sensitive_variables` |
+| Pass a secret to a provisioner or a connection | `environment_sensitive_variables` |
+| Set a resource argument or an output | Data source |
+| Create a resource for each variable, with `count` or `for_each` | Data source |
+| Use Terraform 1.9 or earlier | Data source |
+
+The [use cases guide](docs/guides/use-cases.md) explains these choices, with examples.
 
 ## Requirements
 
 | Feature | Terraform version |
 | --- | --- |
-| Provider and `environment_variables` data source (deprecated) | 1.0 or later |
+| Provider and `environment_variables` data source | 1.0 or later |
 | `environment_variables` and `environment_sensitive_variables` ephemeral resources | 1.10 or later |
 | Write-only arguments, to pass ephemeral values to managed resources | 1.11 or later |
 
@@ -37,6 +45,19 @@ provider "aws" {
 
   assume_role {
     role_arn = ephemeral.environment_variables.deploy.items["DEPLOY_ROLE_ARN"]
+  }
+}
+
+# Reads the commit SHA, to store it in a resource tag.
+data "environment_variables" "ci" {
+  filter = "^GITHUB_SHA$"
+}
+
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "example-artifacts"
+
+  tags = {
+    Commit = data.environment_variables.ci.items["GITHUB_SHA"]
   }
 }
 ```

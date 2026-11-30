@@ -11,7 +11,10 @@ Reads environment variables from the environment of the Terraform process. Terra
 
 Use the variables in contexts that accept ephemeral values, such as provider
 configuration blocks, write-only arguments of managed resources (Terraform 1.11
-or later), locals, and other ephemeral resources.
+or later), locals, and other ephemeral resources. Terraform rejects ephemeral
+values in other contexts, such as most resource arguments, root module outputs,
+and `for_each`: use the [`environment_variables`](../data-sources/variables.md) data
+source there. See the [use cases guide](../guides/use-cases.md).
 
 Terraform reads the variables again when it applies a saved plan, so their values
 can differ between plan and apply, for example when plan and apply run in
