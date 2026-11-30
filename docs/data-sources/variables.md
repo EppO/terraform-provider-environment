@@ -2,41 +2,66 @@
 layout: ""
 page_title: "Provider: Environment - Datasources"
 description: |-
-  The Environment provider maps Shell environment variables to Terraform Datasources.
+  The environment_variables data source reads the environment variables of the Terraform process during plan. Terraform stores them in plan and state files.
 ---
 
-# Environment Provider - Datasources
+# environment_variables (Data Source)
 
-After declaring the Environment provider, you can define as many Terraform Datasources as Environment variables you need to use.
-You can also define a Datasource that will return a list of Environment variables.
-Mark the Datasource as sensitive if you don't want the value of the Environment variable to be displayed during plan/apply.
+Reads the environment variables of the Terraform process during plan, optionally
+filtered by a regular expression.
+
+Terraform stores the result in plan and state files, so you can use it anywhere in
+your configuration, such as in resource arguments, outputs, module inputs, and
+`count` or `for_each`. When you apply a saved plan, Terraform uses the values read
+during plan.
+
+To read secrets or provider credentials without storing them, use the
+[`environment_sensitive_variables`](../ephemeral-resources/sensitive_variables.md)
+or [`environment_variables`](../ephemeral-resources/variables.md) ephemeral resource
+(Terraform 1.10 or later) instead. See the [use cases guide](../guides/use-cases.md).
+
+~> **Note:** The optional `sensitive = true` argument Base64-encodes each value in
+`items`. It doesn't mark the values as sensitive: Terraform displays them in plan
+output, and stores them in plan and state files. To hide a value in plan output,
+wrap it with `sensitive()`.
+
+-> **Note:** Since v2.0.0, `id` is read-only, and Terraform rejects an `id` argument
+in the configuration. See the [v2.0.0 upgrade guide](../guides/version-2-upgrade.md).
 
 ## Example Usage
 
 ```terraform
-provider "environment" {}
-
-data "environment_variables" "all" {}
-
-data "environment_variables" "regexp" {
-  filter = "^LC_"
+# Reads the commit SHA exported by the CI/CD job running Terraform.
+data "environment_variables" "ci" {
+  filter = "^GITHUB_SHA$"
 }
 
-data "environment_variables" "encoded" {
-  filter    = "TOKEN"
-  sensitive = true
+# Terraform stores resource arguments and outputs, so it rejects ephemeral values
+# there: use the data source instead.
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "example-artifacts"
+
+  tags = {
+    Commit = data.environment_variables.ci.items["GITHUB_SHA"]
+  }
 }
 
-resource "null_resource" "all" {
-  triggers = data.environment_variables.all.items
+output "commit" {
+  value = data.environment_variables.ci.items["GITHUB_SHA"]
 }
 
-resource "null_resource" "regexp" {
-  triggers = data.environment_variables.regexp.items
+# Creates a parameter for each FEATURE_* environment variable. count and for_each
+# reject ephemeral values.
+data "environment_variables" "features" {
+  filter = "^FEATURE_"
 }
 
-resource "null_resource" "encoded" {
-  triggers = data.environment_variables.encoded.items
+resource "aws_ssm_parameter" "feature" {
+  for_each = data.environment_variables.features.items
+
+  name  = "/app/features/${lower(trimprefix(each.key, "FEATURE_"))}"
+  type  = "String"
+  value = each.value
 }
 ```
 
@@ -45,10 +70,30 @@ resource "null_resource" "encoded" {
 
 ### Optional
 
-- `filter` (String)
-- `sensitive` (Boolean)
+- `filter` (String) Regular expression, in [RE2 syntax](https://github.com/google/re2/wiki/Syntax), matched against the name of each environment variable. Only matching variables are returned. The match is not anchored: use `^NAME$` to match a single variable. When omitted, every environment variable is returned.
+- `sensitive` (Boolean) When `true`, Base64-encodes each value in `items`. Despite its name, it does not mark the values as sensitive and they are still stored in the plan and state. Defaults to `false`.
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
-- `items` (Map of String)
+- `id` (String) Random UUID, generated on every read.
+- `items` (Map of String) Matching environment variables, keyed by name.
+
+## Moving secrets to the ephemeral resources
+
+The ephemeral resources take the same `filter` argument and return the same `items`
+map, without the `id` and `sensitive` attributes:
+
+| Data source | Ephemeral resource |
+| --- | --- |
+| `data "environment_variables" "x" { filter = "^FOO$" }` | `ephemeral "environment_variables" "x" { filter = "^FOO$" }` |
+| `data "environment_variables" "x" { sensitive = true }` | `ephemeral "environment_sensitive_variables" "x" {}` |
+| `data.environment_variables.x.items["FOO"]` | `ephemeral.environment_variables.x.items["FOO"]` |
+
+Terraform only accepts ephemeral values in some contexts, such as provider
+configuration blocks and write-only arguments of managed resources (Terraform 1.11
+or later). Keep using the data source for the other values.
+
+The ephemeral resources return the original values, whereas the data source returns
+Base64-encoded values when `sensitive = true`. Remove the `base64decode()` calls
+that undo the data source encoding, or call `base64encode()` on the values that
+consumers expect to be encoded.

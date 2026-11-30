@@ -2,17 +2,53 @@
 layout: ""
 page_title: "Provider: Environment"
 description: |-
-  The Environment provider maps Shell environment variables to Terraform Datasources.
+  The Environment provider reads the environment variables of the Terraform process with a data source, or with ephemeral resources, which Terraform never stores in plan or state files.
 ---
 
 # Environment Provider
 
-The Environment provider exposes Shell environment variables as Terraform Datasources.
+The Environment provider reads the environment variables of the Terraform process,
+such as the variables of the CI/CD job running Terraform:
 
-It supports filtering a list of variables or just a single one. You can also mark the result of the Datasource as `sensitive`
+- The [`environment_variables`](./data-sources/variables.md) data source reads them
+  during plan. Terraform stores the result in plan and state files, so you can use
+  it anywhere in your configuration.
+- The [`environment_variables`](./ephemeral-resources/variables.md) and
+  [`environment_sensitive_variables`](./ephemeral-resources/sensitive_variables.md)
+  ephemeral resources read them in every plan and apply. Terraform never stores
+  them in plan or state files, but only accepts them in some contexts, such as
+  provider blocks and write-only arguments.
+
+Use the ephemeral resources for secrets and provider configuration, and the data
+source for values that Terraform must store, such as resource arguments, outputs,
+and `for_each`. The [use cases guide](./guides/use-cases.md) compares them, with
+examples.
+
+## Requirements
+
+| Feature | Terraform version |
+| --- | --- |
+| Provider and `environment_variables` data source | 1.0 or later |
+| `environment_variables` and `environment_sensitive_variables` ephemeral resources | 1.10 or later |
+| Write-only arguments, to pass ephemeral values to managed resources | 1.11 or later |
+
+Upgrading from v1? See the [v2.0.0 upgrade guide](./guides/version-2-upgrade.md)
+for the breaking changes.
 
 ## Example Usage
 
+Configure a provider with `environment_variables`:
+
+{{tffile "examples/ephemeral-resources/environment_variables/ephemeral-resource.tf"}}
+
+Set a secret with `environment_sensitive_variables` and a write-only argument:
+
+{{tffile "examples/ephemeral-resources/environment_sensitive_variables/ephemeral-resource.tf"}}
+
+Use the `environment_variables` data source for values that Terraform must store:
+
 {{tffile "examples/data-sources/environment_variables/data-source.tf"}}
 
-{{ .SchemaMarkdown | trimspace }}
+## Schema
+
+The provider has no configuration arguments.

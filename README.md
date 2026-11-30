@@ -1,14 +1,83 @@
 # Terraform Provider Environment [![release](https://github.com/EppO/terraform-provider-environment/actions/workflows/release.yml/badge.svg)](https://github.com/EppO/terraform-provider-environment/actions/workflows/release.yml)
 
-Terraform provider able to detect environment settings.
-Useful for debugging terraform running in CI.
+Terraform provider that reads the environment variables of the Terraform process,
+such as the variables of the CI/CD job running Terraform:
+
+- The `environment_variables` data source reads them during plan. Terraform stores
+  the result in plan and state files, so you can use it anywhere in your configuration.
+- The `environment_variables` and `environment_sensitive_variables` ephemeral resources
+  (Terraform 1.10 or later) read them in every plan and apply. Terraform never stores
+  them in plan or state files, but only accepts them in some contexts, such as provider
+  blocks and write-only arguments. Use `environment_sensitive_variables` for secrets.
+
+## Which one to use
+
+| Use case | Use |
+| --- | --- |
+| Configure a provider | Ephemeral resources |
+| Set a secret with a write-only argument (Terraform 1.11 or later) | `environment_sensitive_variables` |
+| Pass a secret to a provisioner or a connection | `environment_sensitive_variables` |
+| Set a resource argument or an output | Data source |
+| Create a resource for each variable, with `count` or `for_each` | Data source |
+| Use Terraform 1.9 or earlier | Data source |
+
+The [use cases guide](docs/guides/use-cases.md) explains these choices, with examples.
+
+## Requirements
+
+| Feature | Terraform version |
+| --- | --- |
+| Provider and `environment_variables` data source | 1.0 or later |
+| `environment_variables` and `environment_sensitive_variables` ephemeral resources | 1.10 or later |
+| Write-only arguments, to pass ephemeral values to managed resources | 1.11 or later |
+
+Upgrading from v1? See the [v2.0.0 upgrade guide](docs/guides/version-2-upgrade.md)
+for the breaking changes.
+
+## Example
+
+```hcl
+# Reads the deployment settings exported by the CI/CD job running Terraform.
+ephemeral "environment_variables" "deploy" {
+  filter = "^DEPLOY_"
+}
+
+provider "aws" {
+  # lookup returns a default value when the variable isn't set.
+  region = lookup(ephemeral.environment_variables.deploy.items, "DEPLOY_REGION", "us-east-1")
+
+  assume_role {
+    role_arn = ephemeral.environment_variables.deploy.items["DEPLOY_ROLE_ARN"]
+  }
+}
+
+# Reads the commit SHA, to store it in a resource tag.
+data "environment_variables" "ci" {
+  filter = "^GITHUB_SHA$"
+}
+
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "example-artifacts"
+
+  tags = {
+    Commit = data.environment_variables.ci.items["GITHUB_SHA"]
+  }
+}
+```
+
+More examples are available in the [examples](examples) directory and in the
+[documentation](docs).
 
 ## Test
 
 ```shell
-make test
-make testacc
+make test     # unit tests
+make testacc  # unit and acceptance tests, requires Terraform
+make cover    # unit and acceptance tests, with a coverage report
 ```
+
+The acceptance tests of the ephemeral resources are skipped with Terraform versions
+older than 1.10.
 
 ## Build
 
@@ -22,75 +91,4 @@ make build
 
 ```shell
 make install
-```
-
-## Example
-
-```hcl
-provider "environment" {}
-
-data "environment_variables" "all" {}
-
-data "environment_variables" "regexp" {
-  filter = "^LC_"
-}
-
-data "environment_variables" "encoded" {
-  filter    = "TOKEN"
-  sensitive = true
-}
-
-resource "null_resource" "all" {
-  triggers = data.environment_variables.all.items
-}
-
-resource "null_resource" "regexp" {
-  triggers = data.environment_variables.regexp.items
-}
-
-resource "null_resource" "encoded" {
-  triggers = data.environment_variables.encoded.items
-}
-```
-
-The example code is available inside example directory.
-
-```shell
-terraform init && terraform plan
-```
-
-```shell
-Terraform will perform the following actions:
-
-  # null_resource.all will be created
-  + resource "null_resource" "all" {
-      + id       = (known after apply)
-      + triggers = {
-          + "PWD"                                 = "/terraform/terraform-provider-environment/examples"
-          + "TERM"                                = "xterm-256color"
-          + "SHELL"                               = "/bin/zsh"
-          + "SHLVL"                               = "1"
-          [...]
-    }
-
-  # null_resource.encoded will be created
-  + resource "null_resource" "encoded" {
-      + id       = (known after apply)
-      + triggers = {
-          + "TFE_TOKEN" = "ZXhhbXBsZS5hdGxhc3YxLnNlY3JldHRva2Vu"
-        }
-    }
-
-  # null_resource.regexp will be created
-  + resource "null_resource" "regexp" {
-      + id       = (known after apply)
-      + triggers = {
-          + "LC_CTYPE"            = "UTF-8"
-          + "LC_TERMINAL"         = "iTerm2"
-          + "LC_TERMINAL_VERSION" = "3.3.11"
-        }
-    }
-
-Plan: 3 to add, 0 to change, 0 to destroy.
-
 ```
